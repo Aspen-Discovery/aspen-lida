@@ -91,8 +91,7 @@ const AddLinkedAccount = () => {
                                                       required
                                                      onSubmitEditing={() => {
                                                           passwordRef.current.focus();
-                                                      }}
-                                                     value={newUser}/>
+                                                      }}/>
                                    </Input>
                               </FormControl>
                               <FormControl className="mt-3">
@@ -100,7 +99,7 @@ const AddLinkedAccount = () => {
                                         <FormControlLabelText>{getTermFromDictionary(language, 'password')}</FormControlLabelText>
                                    </FormControlLabel>
                                    <Input style={{ borderColor: inputBorderColor }}>
-                                        <InputField onChangeText={(text) => setPassword(text)} value={password} autoCorrect={false}
+                                        <InputField onChangeText={(text) => setPassword(text)} autoCorrect={false}
                                                     autoCapitalize="none" id="password" returnKeyType="next"
                                                     textContentType="password" required type={showPassword ? 'text' : 'password'} ref={passwordRef}
                                         />
