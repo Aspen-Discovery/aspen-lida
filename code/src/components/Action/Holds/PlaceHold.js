@@ -1,19 +1,22 @@
 import { useQueryClient } from '@tanstack/react-query';
-import _ from 'lodash';
-import { Button, ButtonText, ButtonSpinner } from '@gluestack-ui/themed';
+import { filter, isEmpty, isNumber, isObject } from '../../../helpers/helpers';
 import React from 'react';
-
-// custom components and helper files
-import { HoldsContext } from '../../../context/initialContext';
-import { useLibrary } from '../../../hooks/useLibrarySystemData';
-import { useUserState, useAccounts, useLocations, useUpdateUserProfile } from '../../../hooks/useUserData';
-import { refreshProfile } from '../../../util/api/user';
-import { completeAction } from '../../../util/api/userHelper';
+import { ThemedButton as Button, ThemedButtonText as ButtonText } from '../../themed/ThemedButton';
+import { HoldsContext } from '@/src/context/initialContext';
+import { useLibrary } from '@/src/hooks/useLibrarySystemData';
+import { useUserState, useAccounts, useLocations, useUpdateUserProfile } from '@/src/hooks/useUserData';
+import { refreshProfile } from '@/src/util/api/user';
+import { completeAction } from '@/src/util/api/userHelper';
 import { HoldPrompt } from './HoldPrompt';
+import { logDebugMessage } from '@/src/util/logging';
+import { useTheme } from '@/src/themes/theme';
 
-import { logDebugMessage, logInfoMessage, logWarnMessage, logErrorMessage } from '../../../util/logging.js';
-import { useTheme } from '../../../themes/theme';
-
+/**
+ * PlaceHold component for displaying a button that places a hold on an item.
+ * @param props
+ * @returns {React.JSX.Element}
+ * @constructor
+ */
 export const PlaceHold = (props = {}) => {
      const queryClient = useQueryClient();
      const {
@@ -56,15 +59,14 @@ export const PlaceHold = (props = {}) => {
      const { data: accounts } = useAccounts();
      const { data: locations } = useLocations();
       const library = useLibrary();
-      const [loading, setLoading] = React.useState(false);
      const holdsContext = React.useContext(HoldsContext) ?? {};
-     const holds = holdsContext.holds ?? [];
-     const { theme } = useTheme() ?? {};
-     const primary500 = theme?.tokens?.colors?.primary?.['500'] ?? '$primary500';
-     const primary500Text = theme?.tokens?.colors?.primary?.['500-text'] ?? '$primary500-text';
-      const safeLocations = _.isArray(locations) ? locations : [];
-      const safeAccounts = _.isArray(accounts) ? accounts : [];
-      const numItemsWithVolumes = _.toNumber(volumeInfo?.numItemsWithVolumes ?? 0);
+     const holds = Array.isArray(holdsContext.holds) ? holdsContext.holds : [];
+     const { brand } = useTheme();
+     const primary500 = brand.primary[500];
+     const primary500Text = brand.primary['500-text'];
+      const safeLocations = Array.isArray(locations) ? locations : [];
+      const safeAccounts = Array.isArray(accounts) ? accounts : [];
+      const numItemsWithVolumes = Number(volumeInfo?.numItemsWithVolumes ?? 0) || 0;
 
      const refreshAndSaveUserProfile = React.useCallback(async () => {
           const profileResponse = await refreshProfile(library.baseUrl);
@@ -74,22 +76,22 @@ export const PlaceHold = (props = {}) => {
      }, [library.baseUrl, updateUserProfile]);
 
      let userPickupLocationId = user.pickupLocationId ?? user.homeLocationId;
-     if (_.isNumber(user.pickupLocationId)) {
-          userPickupLocationId = _.toString(user.pickupLocationId);
+     if (isNumber(user.pickupLocationId)) {
+          userPickupLocationId = String(user.pickupLocationId);
      }
 
      let pickupLocation = '';
-     if (_.size(safeLocations) > 1) {
-          const userPickupLocation = _.filter(safeLocations, { locationId: userPickupLocationId });
-          if (!_.isUndefined(userPickupLocation && !_.isEmpty(userPickupLocation))) {
+     if (safeLocations.length > 1) {
+          const userPickupLocation = filter(safeLocations, { locationId: userPickupLocationId });
+          if (userPickupLocation.length > 0) {
                pickupLocation = userPickupLocation[0];
-               if (_.isObject(pickupLocation)) {
+               if (isObject(pickupLocation)) {
                     pickupLocation = pickupLocation.code;
                }
           }
      } else {
           pickupLocation = safeLocations[0];
-          if (_.isObject(pickupLocation)) {
+          if (isObject(pickupLocation)) {
                pickupLocation = pickupLocation.code;
           }
      }
@@ -104,19 +106,19 @@ export const PlaceHold = (props = {}) => {
      if (!preferredPickupLocationIsValid) {
           logDebugMessage("Showing Hold Prompt because the user's preferred pickup location is invalid");
           loadHoldPrompt = true;
-     }else if (numItemsWithVolumes >= 1 && _.isEmpty(volumeId)) {
+     }else if (numItemsWithVolumes >= 1 && isEmpty(volumeId)) {
           logDebugMessage("Showing Hold Prompt to select volume");
           loadHoldPrompt = true;
-     }else if (_.size(safeAccounts) > 0) {
+     }else if (safeAccounts.length > 0) {
           logDebugMessage("Showing Hold Prompt due to linked accounts");
           loadHoldPrompt = true;
-     }else if (_.size(safeLocations) > 1 && user.rememberHoldPickupLocation == 0) {
+     }else if (safeLocations.length > 1 && user.rememberHoldPickupLocation == 0) {
           logDebugMessage("Showing Hold Prompt due to having locations user.rememberHoldPickupLocation = " + user.rememberHoldPickupLocation);
           loadHoldPrompt = true;
      }else if (promptForHoldNotifications) {
           logDebugMessage("Showing Hold Prompt due to prompt for hold notifications");
           loadHoldPrompt = true;
-     }else if ((holdTypeForFormat === 'item' || holdTypeForFormat === 'either') && _.isEmpty(volumeId)){
+     }else if ((holdTypeForFormat === 'item' || holdTypeForFormat === 'either') && isEmpty(volumeId)){
           logDebugMessage("Showing Hold Prompt due to hold type");
           loadHoldPrompt = true;
      }else if (shouldPromptAlternateLibraryCard && !userHasAlternateLibraryCard) {
@@ -128,15 +130,14 @@ export const PlaceHold = (props = {}) => {
      logDebugMessage("holdTypeForFormat = " + holdTypeForFormat);
      logDebugMessage("record = " + record);
      let alreadyOnHold = false;
-     if(holds) {
-          holds.forEach(holdSection => {
-               holdSection.data.forEach(hold => {
-                    if ((hold.source + ':' + hold.sourceId) == record) {
-                         alreadyOnHold = true;
-                    }
-               });
+     holds.forEach((holdSection) => {
+          const sectionHolds = Array.isArray(holdSection?.data) ? holdSection.data : [];
+          sectionHolds.forEach((hold) => {
+               if ((hold.source + ':' + hold.sourceId) == record) {
+                    alreadyOnHold = true;
+               }
           });
-     }
+     });
      if (alreadyOnHold) {
           logDebugMessage("Showing Hold Prompt because titles is already on hold");
           loadHoldPrompt = true;
@@ -145,14 +146,14 @@ export const PlaceHold = (props = {}) => {
 
      if (user.rememberHoldPickupLocation) {
           let userPickupLocationId = user.pickupLocationId ?? user.homeLocationId;
-          if (_.isNumber(user.pickupLocationId)) {
-               userPickupLocationId = _.toString(user.pickupLocationId);
+          if (isNumber(user.pickupLocationId)) {
+               userPickupLocationId = String(user.pickupLocationId);
           }
-          const userPickupLocation = _.filter(safeLocations, { locationId: userPickupLocationId });
+          const userPickupLocation = filter(safeLocations, { locationId: userPickupLocationId });
           let pickupLocation = '';
-          if (!_.isUndefined(userPickupLocation && !_.isEmpty(userPickupLocation))) {
+          if (userPickupLocation.length > 0) {
                pickupLocation = userPickupLocation[0];
-               if (_.isObject(pickupLocation)) {
+               if (isObject(pickupLocation)) {
                     pickupLocation = pickupLocation.locationId;
                }
           } else {
@@ -201,7 +202,7 @@ export const PlaceHold = (props = {}) => {
      } else {
           logDebugMessage("Hold can be placed without prompting");
           let holdType = 'default';
-          if (!_.isEmpty(volumeId)) {
+          if (!isEmpty(volumeId)) {
                holdType = 'volume';
           }
           // The hold can be placed without additional prompting to the user.
@@ -210,12 +211,9 @@ export const PlaceHold = (props = {}) => {
                <>
                     <Button
                          size="md"
-                         bgColor={primary500}
                          variant="solid"
-                         minWidth="100%"
-                         maxWidth="100%"
+                         style={{ backgroundColor: primary500, minWidth: '100%', maxWidth: '100%' }}
                          onPress={async () => {
-                              setLoading(true);
                               await completeAction(record, type, user.id, '', '', pickupLocation, sublocation, user.rememberHoldPickupLocation, library.baseUrl, volumeId, holdType).then(async (ilsResponse) => {
                                    setResponse(ilsResponse);
 
@@ -249,7 +247,6 @@ export const PlaceHold = (props = {}) => {
                                         }, 45 * 1000);
                                    }
 
-                                   setLoading(false);
                                    if (ilsResponse?.confirmationNeeded && ilsResponse.confirmationNeeded) {
                                         setHoldConfirmationIsOpen(true);
                                    } else if (ilsResponse?.shouldBeItemHold && ilsResponse.shouldBeItemHold) {
@@ -259,13 +256,9 @@ export const PlaceHold = (props = {}) => {
                                    }
                               });
                          }}>
-                         {loading ? (
-                              <ButtonSpinner color={primary500Text} />
-                         ) : (
-                              <ButtonText color={primary500Text} textAlign="center">
-                                   {title}
-                              </ButtonText>
-                         )}
+                         <ButtonText style={{ color: primary500Text, textAlign: 'center' }}>
+                              {title}
+                         </ButtonText>
                     </Button>
                </>
           );

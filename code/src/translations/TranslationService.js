@@ -1,11 +1,12 @@
 import { translationsLibrary as helperLibrary, getTermFromDictionary as helperGetTermFromDictionary } from './TranslationHelper';
-import { MaterialIcons } from '@expo/vector-icons';
-import _ from 'lodash';
-import moment from 'moment';
-import { Box, Button, ButtonText, ButtonIcon, Menu, MenuItem, MenuItemLabel, Spinner, Text } from '@gluestack-ui/themed';
+import { ThemedMaterialIcons as MaterialIcons } from '@/src/components/themed/ThemedMaterialIcons';
 import React from 'react';
 import { Modal, StyleSheet, View } from 'react-native';
-
+import { Box } from '@/components/ui/box';
+import { ThemedButton as Button, ThemedButtonText as ButtonText } from '../components/themed/ThemedButton';
+import { Menu, MenuItem, MenuItemLabel } from '@/components/ui/menu';
+import { Spinner } from '@/components/ui/spinner';
+import { ThemedText as Text } from '@/src/components/themed/ThemedText';
 import { saveLanguage } from '../util/api/user';
 import { useLibrary } from '../hooks/useLibrarySystemData';
 import {
@@ -16,9 +17,8 @@ import {
      useUpdateLanguageDisplayName,
      useUpdateDictionary } from '../hooks/useLanguageData';
 
-import {decodeHTML } from '../helpers/helpers';
+import { decodeHTML, findByProperty, getCurrentDate, isObject, mergeDeep, mergeIntoNew } from '../helpers/helpers';
 import { GLOBALS } from '../util/globals';
-
 import { logDebugMessage, logInfoMessage, logWarnMessage, logErrorMessage, getErrorMessage } from '../util/logging.js';
 import { createApiClient } from '../util/api/apiFactory';
 import { loadDictionary, loadDictionaryForLanguage, saveDictionary } from '../util/db';
@@ -27,8 +27,13 @@ import { useTheme } from '../themes/theme';
 /** *******************************************************************
  * General
  ******************************************************************* **/
+/**
+ * LanguageSwitcher component that allows users to switch between available languages in the application. It displays a button with the current language and opens a menu with the list of available languages when clicked. When a language is selected, it updates the active language and fetches the corresponding translations.
+ * @returns {React.JSX.Element|null}
+ * @constructor
+ */
 export const LanguageSwitcher = () => {
-     const { theme, colorMode, textColor } = useTheme();
+     const { neutralPairs, brand, neutrals, colorMode, textColor } = useTheme();
      const library = useLibrary();
      const language = useActiveLanguage();
      const languages = useAvailableLanguages();
@@ -56,8 +61,8 @@ export const LanguageSwitcher = () => {
                // Hydrate selected language terms from SQLite immediately so UI reads the correct row
                // while fresh translations are fetched.
                const cachedTerms = await loadDictionaryForLanguage(val);
-               if (_.isObject(cachedTerms) && Object.keys(cachedTerms).length > 0) {
-                    setTranslationsLibrary(_.merge({}, translationsLibrary, { [val]: cachedTerms }));
+               if (isObject(cachedTerms) && Object.keys(cachedTerms).length > 0) {
+                    setTranslationsLibrary(mergeIntoNew(translationsLibrary, { [val]: cachedTerms }));
                }
 
                await getTranslatedTermsForUserPreferredLanguage(val, languageUrl);
@@ -80,12 +85,12 @@ export const LanguageSwitcher = () => {
           }
      };
 
-     if (_.isArray(languages) && _.size(languages) > 1) {
+     if (Array.isArray(languages) && languages.length > 1) {
           return (
                <>
                     <Box>
                          <Menu
-                         bgColor={colorMode === 'light' ? "$warmGray50" : "$coolGray700"}
+                         style={{ backgroundColor: neutrals.surface, borderColor: neutrals.border }}
                          isOpen={isLanguageMenuOpen}
                          onClose={() => setIsLanguageMenuOpen(false)}
                          onOpen={() => setIsLanguageMenuOpen(true)}
@@ -95,7 +100,9 @@ export const LanguageSwitcher = () => {
                               return (
                                    <Button
                                         size="sm"
-                                        borderRadius="$full"
+                                        style={{ borderRadius: 9999 }}
+                                        variant="ghost"
+                                        colorScheme="primary"
                                         {...triggerProps}
                                         isDisabled={isSwitchingLanguage}
                                         onPress={() => {
@@ -103,14 +110,14 @@ export const LanguageSwitcher = () => {
                                                   setIsLanguageMenuOpen(true);
                                              }
                                         }}
-                                        bg="transparent"
+                                        className="rounded-full"
                                    >
-                                        <ButtonIcon as={MaterialIcons} name="language" color={theme['tokens']['colors']['primary']['500']} />
-                                        <ButtonText color={theme['tokens']['colors']['primary']['500']}> {languageDisplayName}</ButtonText>
+                                        <MaterialIcons name="language" size={18} color={brand.primary[500]} />
+                                        <ButtonText> {languageDisplayName}</ButtonText>
                                    </Button>
                               );
                          }}>
-                         {_.isArray(languages) ? (
+                         {Array.isArray(languages) ? (
                               <>
                                    {languages.map((language) => {
                                         return (
@@ -123,7 +130,7 @@ export const LanguageSwitcher = () => {
                                                        changeLanguage(language.code);
                                                   }}
                                              >
-                                                  <MenuItemLabel color={textColor}>{language.displayName}</MenuItemLabel>
+                                                  <MenuItemLabel style={{ color: textColor }}>{language.displayName}</MenuItemLabel>
                                              </MenuItem>
                                         );
                                    })}
@@ -139,15 +146,17 @@ export const LanguageSwitcher = () => {
                               ]}
                          >
                               <Box
-                                   bg={colorMode === 'dark' ? '$coolGray800' : '$warmGray50'}
-                                   borderRadius="$xl"
-                                   px="$6"
-                                   py="$5"
-                                   alignItems="center"
-                                   justifyContent="center"
+                                   style={{
+                                        backgroundColor: colorMode === 'dark' ? neutralPairs.surface.dark : neutralPairs.surface.light,
+                                        borderRadius: 16,
+                                        paddingHorizontal: 24,
+                                        paddingVertical: 20,
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                   }}
                               >
-                                   <Spinner size="large" color={theme['tokens']['colors']['primary']['500']} />
-                                    <Text mt="$3" color={textColor}>Switching language...</Text>
+                                   <Spinner size="large" color={brand.primary[500]} />
+                                    <Text className="mt-3">Switching language...</Text>
                               </Box>
                          </View>
                     </Modal>
@@ -262,15 +271,15 @@ export async function getTranslationsWithValues(key, values, language, url, addT
                const translation = Object.values(response.data?.result?.translation);
                if (Object.values(response.data?.result?.translation) && addToDictionary) {
                     const lastUpdated = {
-                         lastUpdated: moment() };
-                    translationsLibrary = _.merge(translationsLibrary, lastUpdated);
+                         lastUpdated: getCurrentDate() };
+                    translationsLibrary = mergeDeep(translationsLibrary, lastUpdated);
 
                     const resolvedTranslation = formatTranslationWithValues(translation[0], normalizedValues);
                     const obj = {
                          [language]: {
                               [key]: translation[0],
                               [valuesCacheKey]: resolvedTranslation } };
-                    translationsLibrary = _.merge(translationsLibrary, obj);
+                     translationsLibrary = mergeDeep(translationsLibrary, obj);
 
                     try {
                          await saveDictionary(translationsLibrary);
@@ -327,7 +336,7 @@ export function getLanguageDisplayName(code, languages) {
      if (!Array.isArray(languages) || !code) {
           return '';
      }
-     const language = _.find(languages, ['code', code]);
+     const language = findByProperty(languages, 'code', code);
      return language?.displayName ?? '';
 }
 
@@ -343,8 +352,8 @@ export async function ensureTranslationsLibraryHydrated() {
                try {
                     logDebugMessage("Doing initial load of translations from SQL at startup")
                     const cachedDictionary = await loadDictionary();
-                    if (_.isObject(cachedDictionary) && Object.keys(cachedDictionary).length > 0) {
-                         translationsLibrary = _.merge({}, helperLibrary, cachedDictionary);
+                    if (isObject(cachedDictionary) && Object.keys(cachedDictionary).length > 0) {
+                         translationsLibrary = mergeIntoNew(helperLibrary, cachedDictionary);
                     }
                } catch (error) {
                     logWarnMessage('Failed loading cached translations dictionary from SQLite');
@@ -357,8 +366,8 @@ export async function ensureTranslationsLibraryHydrated() {
 }
 
 export function setTranslationsLibrary(dictionary) {
-     if (_.isObject(dictionary)) {
-          translationsLibrary = _.merge({}, helperLibrary, dictionary);
+     if (isObject(dictionary)) {
+          translationsLibrary = mergeIntoNew(helperLibrary, dictionary);
           dictionaryHydrationPromise = Promise.resolve();
      }
 }
@@ -383,7 +392,7 @@ export async function loadTranslationsFromDiscovery(language, url) {
           logInfoMessage("Skipping getBulkTranslations because defaults.json is empty.");
           const obj = {
                [language]: {} };
-          translationsLibrary = _.merge(translationsLibrary, obj);
+          translationsLibrary = mergeDeep(translationsLibrary, obj);
           return;
      }
 
@@ -419,18 +428,18 @@ export async function loadTranslationsFromDiscovery(language, url) {
                if (response.ok) {
                     const translation = response?.data?.result?.[language] ?? defaults;
                     const lastUpdated = {
-                         lastUpdated: moment() };
-                    translationsLibrary = _.merge(translationsLibrary, lastUpdated);
+                         lastUpdated: getCurrentDate() };
+                    translationsLibrary = mergeDeep(translationsLibrary, lastUpdated);
 
-                    if (_.isObject(translation)) {
+                    if (isObject(translation)) {
                          const obj = {
                               [language]: translation };
-                         translationsLibrary = _.merge(translationsLibrary, obj);
+                         translationsLibrary = mergeDeep(translationsLibrary, obj);
                     }
                } else {
                     const obj = {
                          [language]: defaults };
-                    translationsLibrary = _.merge(translationsLibrary, obj);
+                    translationsLibrary = mergeDeep(translationsLibrary, obj);
                     logDebugMessage('loadTranslationsFromDiscovery failed');
                     logDebugMessage(response);
                     getErrorMessage(response.code, response.problem);
@@ -441,7 +450,7 @@ export async function loadTranslationsFromDiscovery(language, url) {
                const obj = {
                     [language]: defaults };
 
-               translationsLibrary = _.merge(translationsLibrary, obj);
+               translationsLibrary = mergeDeep(translationsLibrary, obj);
           } finally {
                // 4. Cleanup: Clear the lock once done so future updates can trigger if needed
                delete activeTranslationRequests[language];
@@ -464,6 +473,13 @@ export async function getTranslatedTermsForUserPreferredLanguage(language, url) 
      return true;
 }
 
+/**
+ * Returns translation of a single term for the given language from the local dictionary
+ * @param language
+ * @param key
+ * @param ellipsis
+ * @returns {*|string}
+ */
 export const getTermFromDictionary = (language = 'en', key, ellipsis = false) => {
      return helperGetTermFromDictionary(language, key, ellipsis, translationsLibrary);
 };
@@ -481,4 +497,3 @@ const styles = StyleSheet.create({
           backgroundColor: 'rgba(0, 0, 0, 0.6)',
      },
 });
-

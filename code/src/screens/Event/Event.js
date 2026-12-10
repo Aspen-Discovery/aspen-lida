@@ -1,37 +1,13 @@
-import { MaterialIcons } from '@expo/vector-icons';
+import { ThemedMaterialIcons as MaterialIcons } from '@/src/components/themed/ThemedMaterialIcons';
 import { useRoute } from '@react-navigation/native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import * as Calendar from 'expo-calendar';
 import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
-import _ from 'lodash';
-import moment from 'moment';
-import {
-     Box,
-     Divider,
-     Pressable,
-     ScrollView,
-     VStack,
-     Text,
-     Button,
-     ButtonGroup,
-     ButtonText,
-     Center,
-     Heading,
-     Icon,
-     Modal,
-     ModalContent,
-     ModalHeader,
-     ModalBody,
-     ModalFooter,
-     HStack,
-     CloseIcon, ModalCloseButton, ModalBackdrop } from '@gluestack-ui/themed';
 import React from 'react';
 import { Platform } from 'react-native';
 import { showLocation } from 'react-native-map-link';
-
-// custom components and helper files
 import { loadError } from '../../components/loadError';
 import { popAlert, popToast } from '../../components/feedback';
 import { LoadingSpinner } from '../../components/loadingSpinner';
@@ -43,14 +19,33 @@ import { navigateStack } from '../../helpers/RootNavigator';
 import { getTermFromDictionary } from '../../translations/TranslationService';
 import { getEventDetails, saveEvent } from '../../util/api/event';
 import { refreshProfile } from '../../util/api/user';
-import { decodeHTML, stripHTML } from '../../helpers/helpers';
+import { decodeHTML, findByProperty, getEventDateDisplayData, isEmpty, isObject, stripHTML } from '../../helpers/helpers';
 import AddToList from '../Search/AddToList';
 import { logDebugMessage, logErrorMessage, logInfoMessage, getErrorMessage } from '../../util/logging';
 import { useActiveLanguage } from '../../hooks/useLanguageData';
 import { useTheme } from '../../themes/theme';
+import { Box } from '@/components/ui/box';
+import { ThemedButton as Button, ThemedButtonText as ButtonText } from '../../components/themed/ThemedButton';
+import { ThemedButtonGroup as ButtonGroup } from '@/src/components/themed/ThemedButton';
+import { Center } from '@/components/ui/center';
+import { ThemedDivider as Divider } from '@/src/components/themed/ThemedDivider';
+import { ThemedHeading as Heading } from '@/src/components/themed/ThemedHeading';
+import { HStack } from '@/components/ui/hstack';
+import { ThemedModal as Modal, ThemedModalBackdrop as ModalBackdrop, ThemedModalBody as ModalBody, ThemedModalCloseButton as ModalCloseButton, ThemedModalContent as ModalContent, ThemedModalFooter as ModalFooter, ThemedModalHeader as ModalHeader } from '@/src/components/themed/ThemedModal';
+import { Pressable } from '@/components/ui/pressable';
+import { ThemedScrollView as ScrollView } from '@/src/components/themed/ThemedScrollView';
+import { ThemedText as Text } from '@/src/components/themed/ThemedText';
+import { VStack } from '@/components/ui/vstack';
+import { ThemedCloseIcon as CloseIcon } from '../../components/themed/ThemedFormControls';
+import { screenContentContainerStyle } from '@/src/components/ScreenContainer';
 
 const blurhash = 'MHPZ}tt7*0WC5S-;ayWBofj[K5RjM{ofM_';
 
+/**
+ * EventScreen component that displays the details of a specific event, including title, description, date, time, location, and options to add to calendar or user events.
+ * @returns {React.JSX.Element}
+ * @constructor
+ */
 export const EventScreen = () => {
      const route = useRoute();
      const queryClient = useQueryClient();
@@ -59,6 +54,7 @@ export const EventScreen = () => {
      const library = useLibrary();
      const language = useActiveLanguage();
      const { systemMessages, updateSystemMessages } = React.useContext(SystemMessagesContext);
+     const { textColor, neutralPairs, neutrals } = useTheme();
      const [hasValidImage, setHasValidImage] = React.useState(false);
      const [eventData, setEventData] = React.useState([]);
      const [errorMessage, setErrorMessage] = React.useState('');
@@ -83,9 +79,9 @@ export const EventScreen = () => {
      });
 
      React.useEffect(() => {
-          if (!_.isEmpty(data) && !_.isUndefined(data.data.results)) {
+          if (!isEmpty(data) && data?.data?.results !== undefined) {
                const update = async () => {
-                    if (!_.isUndefined(data.data.results.cover)) {
+                    if (data.data.results.cover !== undefined) {
                          if (data.data.results.cover) {
                               const urlResult = checkImageUrl(data.data.results.cover);
                               setHasValidImage(urlResult);
@@ -97,7 +93,7 @@ export const EventScreen = () => {
      }, [data]);
 
      const showSystemMessage = () => {
-          if (_.isArray(systemMessages)) {
+          if (Array.isArray(systemMessages)) {
                return systemMessages.map((obj, index, collection) => {
                     if (obj.showOn === '0') {
                          return <DisplaySystemMessage key={obj.id || index} style={obj.style} message={obj.message} dismissable={obj.dismissable} id={obj.id} all={systemMessages} url={library.baseUrl} updateSystemMessages={updateSystemMessages} queryClient={queryClient} />;
@@ -109,16 +105,17 @@ export const EventScreen = () => {
      };
 
      return (
-          <ScrollView>
+          <ScrollView contentContainerStyle={screenContentContainerStyle}>
                {(eventData.length === 0 || status === 'loading' || isFetching) && errorMessage === ''? (
-                    <Box pt={50}><LoadingSpinner message="Fetching data..." /></Box>
+                    // TODO(translation): Replace hardcoded loading message with TranslationService-backed key.
+                    <Box className="pt-[50px]"><LoadingSpinner message="Fetching data..." /></Box>
                ) : status === 'error' ? (
-                    <Box pt={50}>{loadError(error, '')}</Box>
+                    <Box className="pt-[50px]">{loadError(error, '')}</Box>
                ) : errorMessage !== '' ? (
-                    <Box pt={50}>{loadError(errorMessage, '')}</Box>
+                    <Box className="pt-[50px]">{loadError(errorMessage, '')}</Box>
                ) : (
                     <>
-                         {_.size(systemMessages) > 0 ? <Box safeArea={2}>{showSystemMessage()}</Box> : null}
+                         {Array.isArray(systemMessages) && systemMessages.length > 0 ? <Box className="p-2">{showSystemMessage()}</Box> : null}
                          <DisplayEvent data={eventData} source={source} hasValidImage={hasValidImage} />
                     </>
                )}
@@ -126,14 +123,24 @@ export const EventScreen = () => {
      );
 };
 
+/**
+ * DisplayEvent component that renders the details of an event, including title, description, date, time, location, and options to add to calendar or user events.
+ * @param payload
+ * @returns {React.JSX.Element}
+ * @constructor
+ */
 const DisplayEvent = (payload) => {
      const event = payload.data;
      const hasValidImage = payload.hasValidImage;
+     let isNativeEvent = false;
      const route = useRoute();
      const source = route.params.source;
      const language = useActiveLanguage();
-     const { textColor, theme, colorMode } = useTheme();
-     const backgroundColor = colorMode === 'light' ? "$warmGray200" : "$coolGray900";
+     const { textColor, neutralPairs, neutrals } = useTheme();
+     const backgroundColor = neutrals.surface;
+     if(event.id && event.id.startsWith('aspenEvent_')) {
+          isNativeEvent = true;
+     }
      const openLink = async () => {
           const browserParams = {
                enableDefaultShareMenuItem: false,
@@ -177,22 +184,10 @@ const DisplayEvent = (payload) => {
 
      return (
           <>
-               {event.cover ? <Box h={{ base: 125, lg: 200 }} width="$full" bgColor="warmGray.200" _dark={{ bgColor: 'coolGray.900' }} zIndex={-1} position="absolute" left={0} top={0} /> : null}
-               <Box p="$5" width="$full">
-                    <Center mt={event.cover ? 5 : 0} width="100%">
-                         {event.cover ? (
-                              <Image
-                                   alt={event.title}
-                                   source={event.cover}
-                                   style={{
-                                        width: '100%',
-                                        height: 150,
-                                        borderRadius: "$sm" }}
-                                   placeholder={blurhash}
-                                   transition={1000}
-                                   contentFit="cover"
-                              />
-                         ) : null}
+               {event.cover ? <Box style={{ height: 125, width: '100%', backgroundColor, zIndex: -1, position: 'absolute', left: 0, top: 0 }} /> : null}
+               <Box className="py-5 w-full">
+                    <Center style={{ marginTop: event.cover ? 20 : 0, width: '100%' }}>
+                         {event.cover ? <Image alt={event.title} source={event.cover} className="rounded-lg" style={{ width: '100%', height: 150.0 }} placeholder={blurhash} transition={1000} contentFit="cover" /> : null}
                          <EventTitle title={event.title} hasCoverImage={hasValidImage} />
                     </Center>
                     <VStack divider={<Divider />}>
@@ -201,14 +196,16 @@ const DisplayEvent = (payload) => {
                     </VStack>
                     {event.registrationRequired && event.registrationBody ? <RegistrationModal event={event} /> : null}
                     {event.inUserEvents ? <InYourEvents /> : <AddToYourEvents id={event.id} source={source} />}
-                    <HStack justifyContent="space-between" space="sm">
+                    <HStack space="sm" className="justify-between">
                          {event.canAddToList ? <AddToList source="Events" itemId={event.id} btnStyle="reg" btnWidth="48%" /> : null}
-                         <Button bgColor={"$coolGray200"} w={event.canAddToList ? '49%' : '100%'} onPress={() => openLink()}>
-                              <ButtonText color={"$coolGray800"}>{getTermFromDictionary(language, 'more_info')}</ButtonText>
-                         </Button>
+                         {event.url && !isNativeEvent ? (
+                              <Button style={{ backgroundColor: neutralPairs.surface.light, width: event.canAddToList ? '49%' : '100%' }} onPress={() => openLink()}>
+                                   <ButtonText style={{ color: neutralPairs.textMain.light }}>{getTermFromDictionary(language, 'more_info')}</ButtonText>
+                              </Button>
+                         ) : null}
                     </HStack>
                     <EventDescription description={event.description} />
-                    <HStack justifyContent="space-between" space="lg" mt="$5" flexWrap="wrap">
+                    <HStack space="lg" className="justify-between mt-5 flex-wrap">
                          <EventAudiences audiences={event.audiences} />
                          <EventCategories categories={event.categories} />
                          <EventProgramTypes programTypes={event.programTypes} />
@@ -218,12 +215,20 @@ const DisplayEvent = (payload) => {
      );
 };
 
+/**
+ * EventTitle component that renders the title of an event, with optional padding based on whether a cover image is present.
+ * @param param0
+ * @param param0.title
+ * @param param0.hasCoverImage
+ * @returns {React.JSX.Element|null}
+ * @constructor
+ */
 const EventTitle = ({ title, hasCoverImage }) => {
      const { textColor } = useTheme();
      if (title) {
           return (
                <>
-                    <Heading pt={hasCoverImage ? 5 : 0} pb={3} alignText="center" color={textColor}>
+                    <Heading className="pb-3" style={{ paddingTop: hasCoverImage ? 20 : 0, textAlign: 'center' }}>
                          {title}
                     </Heading>
                </>
@@ -233,16 +238,23 @@ const EventTitle = ({ title, hasCoverImage }) => {
      }
 };
 
+/**
+ * EventDescription component that renders the description of an event, with a heading and optional HTML decoding.
+ * @param param0
+ * @param param0.description
+ * @returns {React.JSX.Element|null}
+ * @constructor
+ */
 const EventDescription = ({ description }) => {
      const { textColor } = useTheme();
      const language = useActiveLanguage();
      if (description) {
           return (
-               <Box mt={5}>
-                    <Text size="lg" fontWeight="$bold" textAlign="center" color={textColor}>
+               <Box className="mt-5">
+                    <Text size="lg" bold className="text-center">
                          {getTermFromDictionary(language, 'about')}
                     </Text>
-                    <Text size="md" color={textColor}>
+                    <Text size="md">
                          {decodeHTML(description)}
                     </Text>
                </Box>
@@ -252,17 +264,24 @@ const EventDescription = ({ description }) => {
      }
 };
 
+/**
+ * EventAudiences component that renders the audiences of an event, with a heading and a list of audience items.
+ * @param param0
+ * @param param0.audiences
+ * @returns {React.JSX.Element|null}
+ * @constructor
+ */
 const EventAudiences = ({ audiences }) => {
-     const { textColor } = useTheme();
      const language = useActiveLanguage();
-     if (audiences) {
+     const safeAudiences = Array.isArray(audiences) ? audiences : [];
+     if (safeAudiences.length > 0) {
           return (
                <Box>
-                    <Text size="lg" fontWeight="$bold" textAlign="center" color={textColor}>
+                    <Text size="lg" bold className="text-center">
                          {getTermFromDictionary(language, 'audiences')}
                     </Text>
-                    {_.map(audiences, function (item, index, array) {
-                         return <Text key={index} color={textColor}>{item}</Text>;
+                     {safeAudiences.map((item, index) => {
+                         return <Text key={index}>{item}</Text>;
                     })}
                </Box>
           );
@@ -271,17 +290,25 @@ const EventAudiences = ({ audiences }) => {
      }
 };
 
+/**
+ * EventCategories component that renders the categories of an event, with a heading and a list of category items.
+ * @param param0
+ * @param param0.categories
+ * @returns {React.JSX.Element|null}
+ * @constructor
+ */
 const EventCategories = ({ categories }) => {
      const { textColor } = useTheme();
      const language = useActiveLanguage();
-     if (categories) {
+     const safeCategories = Array.isArray(categories) ? categories : [];
+     if (safeCategories.length > 0) {
           return (
                <Box>
-                    <Text size="lg" fontWeight="$bold" textAlign="center" color={textColor}>
+                    <Text size="lg" bold className="text-center">
                          {getTermFromDictionary(language, 'categories')}
                     </Text>
-                    {_.map(categories, function (item, index, array) {
-                         return <Text key={index} color={textColor}>{item}</Text>;
+                     {safeCategories.map((item, index) => {
+                         return <Text key={index}>{item}</Text>;
                     })}
                </Box>
           );
@@ -290,17 +317,25 @@ const EventCategories = ({ categories }) => {
      }
 };
 
+/**
+ * EventProgramTypes component that renders the program types of an event, with a heading and a list of program type items.
+ * @param param0
+ * @param param0.programTypes
+ * @returns {React.JSX.Element|null}
+ * @constructor
+ */
 const EventProgramTypes = ({ programTypes }) => {
      const { textColor } = useTheme();
      const language = useActiveLanguage();
-     if (programTypes) {
+     const safeProgramTypes = Array.isArray(programTypes) ? programTypes : [];
+     if (safeProgramTypes.length > 0) {
           return (
                <Box>
-                    <Text size="lg" fontWeight="$bold" textAlign="center" color={textColor}>
+                    <Text size="lg" bold className="text-center">
                          {getTermFromDictionary(language, 'program_types')}
                     </Text>
-                    {_.map(programTypes, function (item, index, array) {
-                         return <Text key={index} color={textColor}>{item}</Text>;
+                     {safeProgramTypes.map((item, index) => {
+                         return <Text key={index}>{item}</Text>;
                     })}
                </Box>
           );
@@ -309,78 +344,128 @@ const EventProgramTypes = ({ programTypes }) => {
      }
 };
 
+/**
+ * AddToCalendar component that provides functionality to add an event to the user's calendar, including handling permissions and displaying a modal for confirmation.
+ * @param param0
+ * @param param0.start
+ * @param param0.end
+ * @param param0.location
+ * @param param0.event
+ * @returns {React.JSX.Element}
+ * @constructor
+ */
 const AddToCalendar = ({ start, end, location, event }) => {
      const language = useActiveLanguage();
      const [showModal, setShowModal] = React.useState(false);
      const [modalBodyText, setModalBodyText] = React.useState('');
      const [modalBodyHeading, setModalBodyHeading] = React.useState('');
      const [calendarId, setCalendarId] = React.useState();
+     const calendarIdRef = React.useRef(null);
      const [confirmAdd, setConfirmAdd] = React.useState(false);
-     const { textColor } = useTheme();
+     const { neutralPairs, neutrals } = useTheme();
 
      let displayDay = false;
      let displayStartTime = false;
      let displayEndTime = false;
-     let day = '';
-     let time1arr = '';
-     let time2arr = '';
      let startTime = null;
      let endTime = null;
+     let startDate = null;
+     let endDate = null;
 
      if (start) {
           startTime = start.date;
-          let time1 = startTime.split(' ');
-          day = time1[0];
-          time1arr = time1[1].split(':');
-          displayDay = moment(day);
-          displayStartTime = moment().set({ hour: time1arr[0], minute: time1arr[1] });
-          displayDay = moment(displayDay).format('dddd, MMMM D, YYYY');
-          displayStartTime = moment(displayStartTime).format('h:mm A');
+          const displayData = getEventDateDisplayData(startTime, end?.date);
+          startDate = displayData.startDate;
+          endDate = displayData.endDate;
+          displayDay = displayData.displayDay;
+          displayStartTime = displayData.displayStartTime;
+          displayEndTime = displayData.displayEndTime;
      }
 
-     if (end) {
+     if (end && !displayEndTime) {
           endTime = end.date;
-          let time2 = endTime.split(' ');
-          time2arr = time2[1].split(':');
-          displayEndTime = moment().set({ hour: time2arr[0], minute: time2arr[1] });
-          displayEndTime = moment(displayEndTime).format('h:mm A');
+          const displayData = getEventDateDisplayData(start?.date, endTime);
+          endDate = displayData.endDate;
+          displayEndTime = displayData.displayEndTime;
      }
+
+     const resetCalendarModal = () => {
+          setShowModal(false);
+          setConfirmAdd(false);
+          setModalBodyText('');
+          setModalBodyHeading('');
+          calendarIdRef.current = null;
+          setCalendarId(undefined);
+     };
+
+     const getOrCreateCalendarId = async () => {
+          const calendarTitle = location?.name ? location.name + ' Events' : 'Library Events';
+          const calendars = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
+          const deviceCalendar = findByProperty(calendars, 'title', calendarTitle);
+
+          if (deviceCalendar?.id) {
+               return deviceCalendar.id;
+          }
+
+          if (Platform.OS === 'android') {
+               return Calendar.createCalendarAsync({
+                    title: calendarTitle,
+                    color: 'yellow',
+                    entityType: Calendar.EntityTypes.EVENT,
+                    source: {
+                         isLocalAccount: true,
+                         name: calendarTitle,
+                    },
+                    name: 'libraryCalendarEvents',
+                    ownerAccount: 'personal',
+                    accessLevel: Calendar.CalendarAccessLevel.OWNER,
+                    isSynced: true,
+               });
+          }
+
+          const defaultCalendar = await Calendar.getDefaultCalendarAsync();
+          if (defaultCalendar?.source) {
+               return Calendar.createCalendarAsync({
+                    title: calendarTitle,
+                    color: 'yellow',
+                    entityType: Calendar.EntityTypes.EVENT,
+                    sourceId: defaultCalendar.source.id,
+                    source: defaultCalendar.source,
+                    name: 'libraryCalendarEvents',
+               });
+          }
+
+          return defaultCalendar?.id ?? null;
+     };
 
      const handleAddToCalendar = async () => {
           const { status } = await Calendar.requestCalendarPermissionsAsync();
           if (status === 'granted') {
-               const defaultCalendarSource =
-                    Platform.OS !== 'android'
-                         ? await Calendar.getDefaultCalendarAsync()
-                         : {
-                                isLocalAccount: true,
-                                name: location.name + ' Events' };
+               try {
+                    const id = await getOrCreateCalendarId();
 
-               const calendars = await Calendar.getCalendarsAsync();
-
-               let id = null;
-               if (_.find(calendars, _.matchesProperty('title', location.name + ' Events'))) {
-                    const deviceCalendar = _.find(calendars, _.matchesProperty('title', location.name + ' Events'));
-                    id = deviceCalendar.id;
-               } else {
-                    id = await Calendar.createCalendarAsync({
-                         title: location.name + ' Events',
-                         color: 'yellow',
-                         entityType: Calendar.EntityTypes.EVENT,
-                         sourceId: defaultCalendarSource?.source?.id,
-                         source: defaultCalendarSource,
-                         name: 'libraryCalendarEvents',
-                         ownerAccount: 'personal',
-                         accessLevel: Calendar.CalendarAccessLevel.OWNER });
+                    if (id) {
+                         logInfoMessage('calendarId: ' + id);
+                         calendarIdRef.current = id;
+                         setCalendarId(id);
+                         setConfirmAdd(true);
+                         setModalBodyHeading(getTermFromDictionary(language, 'add_to_calendar'));
+                         setModalBodyText(getTermFromDictionary(language, 'add_to_calendar_body'));
+                    } else {
+                         setConfirmAdd(false);
+                         setModalBodyHeading(getTermFromDictionary(language, 'error'));
+                         setModalBodyText('Unable to access a device calendar.');
+                    }
+                    setShowModal(true);
+               } catch (e) {
+                    logErrorMessage(e);
+                    setConfirmAdd(false);
+                    setModalBodyHeading(getTermFromDictionary(language, 'error'));
+                    setModalBodyText(e?.message ?? 'Unable to access a device calendar.');
+                    setShowModal(true);
                }
-
-               logInfoMessage('calendarId: ' + calendarId);
-               setCalendarId(id);
-               setConfirmAdd(true);
-               setModalBodyHeading(getTermFromDictionary(language, 'add_to_calendar'));
-               setModalBodyText(getTermFromDictionary(language, 'add_to_calendar_body'));
-               setShowModal(true);
           } else {
+               setConfirmAdd(false);
                setModalBodyHeading(getTermFromDictionary(language, 'error'));
                setModalBodyText(getTermFromDictionary(language, 'event_no_permissions'));
                setShowModal(true);
@@ -388,84 +473,89 @@ const AddToCalendar = ({ start, end, location, event }) => {
      };
 
      const createCalendarEvent = async () => {
-          const starts = moment(day).set({ hour: time1arr[0], minute: time1arr[1] });
-          const ends = moment(day).set({ hour: time2arr[0], minute: time2arr[1] });
-          let eventLocation = location.name;
-          if (location.address) {
+          let eventLocation = location?.name ?? '';
+          if (location?.address) {
                eventLocation = eventLocation + ' ' + location.address;
           }
-          if (calendarId) {
-               try {
-                    await Calendar.createEventAsync(calendarId, {
-                         title: event.title,
-                         startDate: moment(starts, "YYYY-MM-DD'T'HH:mm:ss.sssZ").toDate(),
-                         endDate: moment(ends, "YYYY-MM-DD'T'HH:mm:ss.sssZ").toDate(),
-                         id: event.id,
-                         location: eventLocation,
-                         allDay: event.isAllDay ?? false,
-                         url: event.url }).then(async () => {
-                         return popAlert(
-                              getTermFromDictionary(language, 'added_successfully'),
-                              getTermFromDictionary(language, 'event_added_to_calendar'),
-                              'success'
-                         );
-                    });
-               } catch (e) {
-                   logDebugMessage(e);
-               }
+          const targetCalendarId = calendarIdRef.current ?? calendarId;
+
+          if (!targetCalendarId || !startDate || !endDate) {
+               popAlert(getTermFromDictionary(language, 'error'), 'Unable to add event to calendar.', 'error');
+               return false;
           }
+
+          try {
+               const createdEventId = await Calendar.createEventAsync(targetCalendarId, {
+                    title: event.title,
+                    startDate,
+                    endDate,
+                    location: eventLocation || undefined,
+                    allDay: event.isAllDay ?? false,
+                    url: event.url,
+               });
+
+               if (createdEventId) {
+                    popAlert(
+                         getTermFromDictionary(language, 'added_successfully'),
+                         getTermFromDictionary(language, 'event_added_to_calendar'),
+                         'success'
+                    );
+                    return true;
+               }
+          } catch (e) {
+               logErrorMessage(e);
+               popAlert(getTermFromDictionary(language, 'error'), e?.message ?? 'Unable to add event to calendar.', 'error');
+          }
+
+          return false;
      };
 
      return (
           <>
-               <Pressable py="$3" onPress={() => handleAddToCalendar()}>
-                    <HStack space="sm" alignItems="center" justifyContent="space-between">
-                         <HStack space="sm" alignItems="center">
-                              <Icon as={MaterialIcons} name="calendar-today" size="md" color={textColor}/>
+               <Pressable className="py-3" onPress={() => handleAddToCalendar()}>
+                    <HStack space="sm" className="items-center justify-between">
+                         <HStack space="sm" className="items-center">
+                              <MaterialIcons name="calendar-today" size={18} />
                               <VStack>
-                                   <Text bold color={textColor}>{displayDay}</Text>
-                                   <Text color={textColor}>
+                                   <Text bold>{displayDay}</Text>
+                                   <Text>
                                         {displayStartTime} - {displayEndTime}
                                    </Text>
                               </VStack>
                          </HStack>
-                         <Icon as={MaterialIcons} name="chevron-right" size="lg" color={textColor}/>
+                         <MaterialIcons name="chevron-right" size={20} color={neutrals.actionableIndicator} />
                     </HStack>
                </Pressable>
-               <Modal isOpen={showModal} onClose={() => setShowModal(false)} closeOnOverlayClick={false} size="md">
+               <Modal isOpen={showModal} onClose={() => resetCalendarModal()} closeOnOverlayClick={false} size="md">
                     <ModalBackdrop />
-                    <ModalContent maxWidth="90%" bg="white" _dark={{ bg: 'coolGray.800' }}>
+                    <ModalContent style={{ maxWidth: '90%', backgroundColor: neutralPairs.surface.light }}>
                          <ModalHeader>
-                              <Heading size="$md">{modalBodyHeading}</Heading>
-                              <ModalCloseButton p="$3" onPress={() => { setShowModal(false); }}>
-                                   <Icon as={CloseIcon} color={textColor} />
+                              <Heading>{modalBodyHeading}</Heading>
+                              <ModalCloseButton onPress={() => { resetCalendarModal(); }}>
+                                   <CloseIcon />
                               </ModalCloseButton>
                          </ModalHeader>
                          <ModalBody><Text>{modalBodyText}</Text></ModalBody>
                          <ModalFooter>
-                              <ButtonGroup space={2} size="md">
-                                   <Button
-                                        colorScheme="muted"
+                              <ButtonGroup space="sm" size="md">
+                                   <Button colorScheme="primary"
                                         variant="outline"
+
                                         onPress={() => {
-                                             setShowModal(false);
-                                             setConfirmAdd(false);
-                                             setModalBodyText('');
-                                             setModalBodyHeading('');
+                                             resetCalendarModal();
                                         }}>
-                                        <ButtonText>{getTermFromDictionary(language, 'close_window')}</ButtonText>
+                                       <ButtonText>{getTermFromDictionary(language, 'close_window')}</ButtonText>
                                    </Button>
                                    {confirmAdd ? (
                                         <Button
-                                             onPress={() =>
-                                                  createCalendarEvent().then((result) => {
-                                                       setShowModal(false);
-                                                       setConfirmAdd(false);
-                                                       setModalBodyText('');
-                                                       setModalBodyHeading('');
-                                                  })
-                                             }>
-                                             <ButtonText>{getTermFromDictionary(language, 'add_event')}</ButtonText>
+                                            colorScheme="primary"
+                                            onPress={async () => {
+                                                 const wasAdded = await createCalendarEvent();
+                                                 if (wasAdded) {
+                                                      resetCalendarModal();
+                                                 }
+                                            }}>
+                                           <ButtonText>{getTermFromDictionary(language, 'add_event')}</ButtonText>
                                         </Button>
                                    ) : null}
                               </ButtonGroup>
@@ -476,11 +566,19 @@ const AddToCalendar = ({ start, end, location, event }) => {
      );
 };
 
+/**
+ * Directions component that provides functionality to get directions to an event location, including handling coordinates and opening a map application.
+ * @param param0
+ * @param param0.location
+ * @param param0.room
+ * @returns {React.JSX.Element|null}
+ * @constructor
+ */
 const Directions = ({ location, room }) => {
-     const { textColor } = useTheme();
+     const { neutrals } = useTheme();
      let hasCoordinates = false;
-     if (location) {
-          if (!_.isUndefined(location.coordinates) && _.isObject(location.coordinates)) {
+          if (location) {
+           if (location.coordinates !== undefined && isObject(location.coordinates)) {
                if (location.coordinates.latitude !== 0 && location.coordinates.longitude !== 0) {
                     hasCoordinates = true;
                }
@@ -509,17 +607,17 @@ const Directions = ({ location, room }) => {
 
      if (location) {
           return (
-               <Pressable py="$3" mb="$5" onPress={() => handleGetDirections()}>
-                    <HStack space="sm" alignItems="center" justifyContent="space-between">
-                         <HStack space="sm" alignItems="center">
-                              <Icon as={MaterialIcons} name="location-pin" size="md" color={textColor}/>
+               <Pressable className="py-3 mb-5" onPress={() => handleGetDirections()}>
+                    <HStack space="sm" className="items-center justify-between">
+                         <HStack space="sm" className="items-center">
+                              <MaterialIcons name="location-pin" size={18} />
                               <VStack>
-                                   {location.name ? <Text bold color={textColor}>{location.name}</Text> : null}
-                                   {room ? <Text color={textColor}>{room}</Text> : null}
-                                   {location.address ? <Text color={textColor}>{location.address}</Text> : null}
+                                   {location.name ? <Text bold>{location.name}</Text> : null}
+                                   {room ? <Text>{room}</Text> : null}
+                                   {location.address ? <Text>{location.address}</Text> : null}
                               </VStack>
                          </HStack>
-                         {hasCoordinates ? <Icon as={MaterialIcons} name="chevron-right" size="lg" color={textColor} /> : null}
+                         {hasCoordinates ? <MaterialIcons name="chevron-right" size={20} color={neutrals.actionableIndicator} /> : null}
                     </HStack>
                </Pressable>
           );
@@ -528,6 +626,14 @@ const Directions = ({ location, room }) => {
      return null;
 };
 
+/**
+ * AddToYourEvents component that provides functionality to add an event to the user's events, including handling API calls and updating the user profile.
+ * @param param0
+ * @param param0.id
+ * @param param0.source
+ * @returns {React.JSX.Element}
+ * @constructor
+ */
 const AddToYourEvents = ({ id, source }) => {
      const queryClient = useQueryClient();
      const { data: userState } = useUserState();
@@ -535,7 +641,7 @@ const AddToYourEvents = ({ id, source }) => {
      const updateUserProfile = useUpdateUserProfile();
      const library = useLibrary();
      const language = useActiveLanguage();
-     const { theme } = useTheme();
+     const {  } = useTheme();
      const [isLoading, setIsLoading] = React.useState(false);
 
      const addToEvents = async () => {
@@ -559,28 +665,40 @@ const AddToYourEvents = ({ id, source }) => {
      };
 
      return (
-          <Button bgColor={theme['tokens']['colors']['tertiary']['500']} onPress={() => addToEvents()} mb="$2" isLoading={isLoading} isLoadingText={getTermFromDictionary(language, 'adding', true)}>
-               <ButtonText color={theme.tokens.colors.tertiary['500-text']}>{getTermFromDictionary(language, 'add_to_events')}</ButtonText>
+          <Button colorScheme="tertiary" className="mb-2" onPress={() => addToEvents()} isLoading={isLoading} isLoadingText={getTermFromDictionary(language, 'adding', true)}>
+               <ButtonText>{getTermFromDictionary(language, 'add_to_events')}</ButtonText>
           </Button>
      );
 };
 
+/**
+ * InYourEvents component that provides functionality to navigate to the user's events, allowing them to view events they have added.
+ * @returns {React.JSX.Element}
+ * @constructor
+ */
 const InYourEvents = () => {
      const language = useActiveLanguage();
-     const { theme } = useTheme();
+     const {  } = useTheme();
      return (
-          <Button mb="$2" bgColor={theme['tokens']['colors']['tertiary']['500']} onPress={() => navigateStack('AccountScreenTab', 'MyEvents')}>
-               <ButtonText color={theme.tokens.colors.tertiary['500-text']}>{getTermFromDictionary(language, 'in_your_events')}</ButtonText>
+          <Button colorScheme="tertiary" className="mb-2" onPress={() => navigateStack('AccountScreenTab', 'MyEvents')}>
+               <ButtonText>{getTermFromDictionary(language, 'in_your_events')}</ButtonText>
           </Button>
      );
 };
 
+/**
+ * RegistrationModal component that displays a modal with registration information for an event, including options to close the modal or go to the registration link.
+ * @param param0
+ * @param param0.event
+ * @returns {React.JSX.Element}
+ * @constructor
+ */
 const RegistrationModal = ({ event }) => {
      const language = useActiveLanguage();
      const [showRegistrationModal, setShowRegistrationModal] = React.useState(false);
 
-     const { textColor, theme, colorMode } = useTheme();
-     const backgroundColor= colorMode === 'light' ? "$warmGray200" : "$coolGray900";
+     const { textColor, neutralPairs, neutrals } = useTheme();
+     const backgroundColor= neutrals.surface;
 
      const openLink = async () => {
           /* location.homeLink */
@@ -599,30 +717,30 @@ const RegistrationModal = ({ event }) => {
 
      return (
           <>
-               <Button bgColor={theme['tokens']['colors']['tertiary']['500']} onPress={() => setShowRegistrationModal(true)} mb="$2">
-                    <ButtonText color={theme.tokens.colors.tertiary['500-text']}>{getTermFromDictionary(language, 'registration_information')}</ButtonText>
+               <Button colorScheme="tertiary" className="mb-2" onPress={() => setShowRegistrationModal(true)}>
+                   <ButtonText>{getTermFromDictionary(language, 'registration_information')}</ButtonText>
                </Button>
                <Modal isOpen={showRegistrationModal} onClose={() => setShowRegistrationModal(false)} closeOnOverlayClick={false} size="lg">
                     <ModalBackdrop />
-                    <ModalContent bgColor={colorMode === 'light' ? "$warmGray50" : "$coolGray700"} maxWidth="90%">
+                    <ModalContent>
                          <ModalHeader>
-                              <Heading size="$md" color={textColor}>{getTermFromDictionary(language, 'registration_information')}</Heading>
-                              <ModalCloseButton p="$3" onPress={() => { setShowRegistrationModal(false); }}>
-                                   <Icon as={CloseIcon} color={textColor} />
+                              <Heading>{getTermFromDictionary(language, 'registration_information')}</Heading>
+                              <ModalCloseButton onPress={() => { setShowRegistrationModal(false); }}>
+                                   <CloseIcon />
                               </ModalCloseButton>
                          </ModalHeader>
-                         <ModalBody><Text color={textColor}>{stripHTML(decodeHTML(event.registrationBody))}</Text></ModalBody>
+                         <ModalBody><Text>{stripHTML(decodeHTML(event.registrationBody))}</Text></ModalBody>
                          <ModalFooter>
                               <ButtonGroup space="sm" size="md">
                                    <Button
-                                        bgColor={"$coolGray200"}
                                         variant="outline"
+                                        style={{ borderColor: neutralPairs.border.light, backgroundColor: neutralPairs.surface.light }}
                                         onPress={() => {
                                              setShowRegistrationModal(false);
                                         }}>
-                                        <ButtonText color={"$coolGray800"}>{getTermFromDictionary(language, 'close_window')}</ButtonText>
+                                        <ButtonText style={{ color: neutralPairs.textMain.light }}>{getTermFromDictionary(language, 'close_window')}</ButtonText>
                                    </Button>
-                                   <Button bgColor={theme.tokens.colors.primary['500']} onPress={() => openLink()}><ButtonText color={theme.tokens.colors.primary['500-text']}>{getTermFromDictionary(language, 'go_to_registration')}</ButtonText></Button>
+                                   <Button colorScheme="primary" onPress={() => openLink()}><ButtonText>{getTermFromDictionary(language, 'go_to_registration')}</ButtonText></Button>
                               </ButtonGroup>
                          </ModalFooter>
                     </ModalContent>
@@ -631,9 +749,14 @@ const RegistrationModal = ({ event }) => {
      );
 };
 
+/**
+ * checkImageUrl function that checks if an image URL is valid by making a fetch request and checking the response status.
+ * @param url
+ * @returns {Promise<void>}
+ */
 async function checkImageUrl(url) {
      fetch(url).then((response) => {
-          if (!_.isUndefined(response.status)) {
+          if (response.status !== undefined) {
                if (response.status === 200 || response.status === 201) {
                     return true;
                }
