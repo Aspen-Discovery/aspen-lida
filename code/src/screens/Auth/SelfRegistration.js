@@ -1,8 +1,9 @@
 import React from 'react';
 import { forEach, isEmpty, map, merge } from '../../helpers/helpers';
 import { useRoute, useNavigation } from '@react-navigation/native';
-import { KeyboardAvoidingView, Platform } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import DateTimePickerModal from 'react-native-modal-datetime-picker';
 import { LoadingSpinner } from '../../components/loadingSpinner';
 import { getTermFromDictionary } from '../../translations/TranslationService';
 import { getSelfRegistrationForm, submitSelfRegistration } from '../../util/api/registration';
@@ -23,7 +24,7 @@ import { ThemedFormControl as FormControl, ThemedInput as Input, ThemedInputFiel
  */
 export const SelfRegistration = () => {
 	const insets = useSafeAreaInsets();
-	const { neutrals } = useTheme();
+	const { neutrals, colorMode } = useTheme();
 	const surfaceBg = neutrals.surface;
 	const borderColor = neutrals.border;
 	const route = useRoute();
@@ -37,6 +38,11 @@ export const SelfRegistration = () => {
 	const [showResults, setShowResults] = React.useState(false);
 	const [results, setResults] = React.useState('');
      const [hasError, setHasError] = React.useState(false);
+     // Selected dates (as Date objects) keyed by field property, used for display; the
+     // submitted value is stored in YYYY-MM-DD format to match the web form.
+     const [dateValues, setDateValues] = React.useState({});
+     const [activeDateProperty, setActiveDateProperty] = React.useState(null);
+     const [validationMessage, setValidationMessage] = React.useState('');
 
 	React.useEffect(() => {
 		(async () => {
@@ -74,6 +80,62 @@ export const SelfRegistration = () => {
 		setValuesToSubmit(tmp);
 	}
 
+     const formatDateForSubmission = (date) => {
+          const year = date.getFullYear();
+          const month = String(date.getMonth() + 1).padStart(2, '0');
+          const day = String(date.getDate()).padStart(2, '0');
+          return `${year}-${month}-${day}`;
+     };
+
+     const handleDateConfirm = (date) => {
+          const property = activeDateProperty;
+          setActiveDateProperty(null);
+          if (property) {
+               setDateValues((current) => ({ ...current, [property]: date }));
+               handleInputChange(property, formatDateForSubmission(date));
+          }
+     };
+
+     const renderHelper = (description) => {
+          if (isEmpty(description)) {
+               return null;
+          }
+          return (
+               <FormControlHelper>
+                    <FormControlHelperText>{description}</FormControlHelperText>
+               </FormControlHelper>
+          );
+     };
+
+     // Email and confirm-email fields share the same input setup: email keyboard, no
+     // autocapitalization or autocorrect.
+     const renderEmailField = (field) => {
+          const { description, maxLength, required, property } = field;
+          return (
+               <FormControl key={property} className="my-2" isRequired={required}>
+                    <FormControlLabel><FormControlLabelText>{field.label}</FormControlLabelText></FormControlLabel>
+                    <Input style={{ borderColor }}>
+                         <InputField
+                              type="text"
+                              name={property}
+                              maxLength={maxLength ? parseInt(maxLength) : undefined}
+                              accessibilityLabel={description ?? field.label}
+                              keyboardType="email-address"
+                              autoCapitalize="none"
+                              autoCorrect={false}
+                              autoComplete={field.type === 'email' ? 'email' : 'off'}
+                              textContentType={field.type === 'email' ? 'emailAddress' : 'none'}
+                              returnKeyType="next"
+                              onChangeText={(value) => {
+                                   handleInputChange(property, value);
+                              }}
+                         />
+                    </Input>
+                    {renderHelper(description)}
+               </FormControl>
+          );
+     };
+
 	const getFields = () => {
 		if(fields.length > 0) {
 			return (
@@ -95,6 +157,7 @@ export const SelfRegistration = () => {
 										                   name={property}
 										                   maxLength={maxLength ? parseInt(maxLength) : undefined}
 										                   accessibilityLabel={description}
+										                   keyboardType={/phone/i.test(property ?? '') ? 'phone-pad' : 'default'}
 										                   returnKeyType="next"
 										                   onChangeText={(value) => {
 											                   handleInputChange(property, value);
@@ -130,27 +193,30 @@ export const SelfRegistration = () => {
 										) : null}
 									</FormControl>
 								)
-							}  else if (type === 'email') {
+							}  else if (type === 'email' || type === 'email2') {
+								return renderEmailField(field);
+							} else if (type === 'date') {
+								const selectedDate = dateValues[property];
 								return (
-									<FormControl className="my-2" isRequired={required}>
+									<FormControl key={property} className="my-2" isRequired={required}>
 										<FormControlLabel><FormControlLabelText>{fieldLabel}</FormControlLabelText></FormControlLabel>
-										<Input style={{ borderColor }}><InputField type='email'
-										                   key={property}
-										                   name={property}
-										                   maxLength={maxLength ? parseInt(maxLength) : undefined}
-										                   accessibilityLabel={description}
-										                   onChangeText={(value) => {
-											                   handleInputChange(property, value);
-										                   }} /></Input>
-										{!isEmpty(description) ? (
-											<FormControlHelper>
-												<FormControlHelperText>
-													{description}
-												</FormControlHelperText>
-											</FormControlHelper>
-										) : null}
+										<Pressable
+											accessibilityRole="button"
+											accessibilityLabel={fieldLabel}
+											accessibilityHint={getTermFromDictionary('en', 'self_registration_select_date')}
+											onPress={() => setActiveDateProperty(property)}>
+											<Input style={{ borderColor }} pointerEvents="none">
+												<InputField
+													editable={false}
+													name={property}
+													value={selectedDate ? selectedDate.toLocaleDateString() : ''}
+													placeholder={getTermFromDictionary('en', 'self_registration_select_date')}
+												/>
+											</Input>
+										</Pressable>
+										{renderHelper(description)}
 									</FormControl>
-								)
+								);
 							} else if (type === 'enum') {
 								const enumOptions = field.values ?? {};
 								return (
@@ -202,7 +268,26 @@ export const SelfRegistration = () => {
 		return null;
 	}
 
+     // Mirrors the web form's check that the confirm-email field matches the email field.
+     const emailsMatch = () => {
+          const allFields = fields.flatMap((section) => Object.values(section?.properties ?? {}));
+          const emailField = allFields.find((field) => field?.type === 'email');
+          const confirmEmailField = allFields.find((field) => field?.type === 'email2');
+          if (!emailField || !confirmEmailField) {
+               return true;
+          }
+          const email = (values[emailField.property] ?? '').trim();
+          const confirmEmail = (values[confirmEmailField.property] ?? '').trim();
+          return email === confirmEmail;
+     };
+
 	const handleSubmission = async () => {
+          if (!emailsMatch()) {
+               setValidationMessage(getTermFromDictionary('en', 'self_registration_email_mismatch'));
+               setIsSubmitting(false);
+               return;
+          }
+          setValidationMessage('');
 		await submitSelfRegistration(libraryUrl, valuesToSubmit).then((response) => {
 			if(response.ok) {
                     setResults(response.data.result);
@@ -228,10 +313,17 @@ export const SelfRegistration = () => {
 				<LoadingSpinner />
 			) : (
 				<KeyboardAvoidingView
-					behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+					behavior={Platform.OS === 'ios' ? undefined : 'height'}
+					enabled={Platform.OS !== 'ios'}
 					className="flex-1"
 				>
-					<ScrollView contentContainerStyle={{ flexGrow: 1 }}>
+					{/* On iOS, let the ScrollView inset itself for the keyboard so the focused field is scrolled above it.
+					    A padding KeyboardAvoidingView doesn't account for the stack header and leaves lower fields hidden. */}
+					<ScrollView
+						contentContainerStyle={{ flexGrow: 1 }}
+						automaticallyAdjustKeyboardInsets={true}
+						keyboardShouldPersistTaps="handled"
+						keyboardDismissMode="interactive">
 						<Box className="p-3">
 						{!showResults ? (
 							<Text className="mb-3">{getTermFromDictionary('en', 'self_registration_message')}</Text>
@@ -296,6 +388,9 @@ export const SelfRegistration = () => {
                               ) :  (
 							<>
 								{getFields()}
+								{validationMessage ? (
+									<Text className="mb-2" style={{ color: '#b91c1c' }} accessibilityLiveRegion="polite">{validationMessage}</Text>
+								) : null}
 								<ButtonGroup className="pt-3 pb-5">
 									<Button
 										colorScheme="secondary"
@@ -317,6 +412,16 @@ export const SelfRegistration = () => {
 					</ScrollView>
 				</KeyboardAvoidingView>
 			)}
+			<DateTimePickerModal
+				isVisible={activeDateProperty !== null}
+				date={(activeDateProperty && dateValues[activeDateProperty]) || new Date()}
+				mode="date"
+				maximumDate={new Date()}
+				onConfirm={handleDateConfirm}
+				onCancel={() => setActiveDateProperty(null)}
+				isDarkModeEnabled={colorMode === 'dark'}
+				themeVariant={colorMode === 'dark' ? 'dark' : 'light'}
+			/>
 		</Box>
 	);
 };
